@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: hkjc-football-dashboard
+    runtime: python
+    plan: free
+    buildCommand: "true"
+    startCommand: "python3 -m hkjc dashboard"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9

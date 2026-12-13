@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>賽馬會足球即時賠率</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --surface: #ffffff; --ink: #1f2328; --muted: #59636e;
+    --border: #d1d9e0; --accent: #0969da; --up: #1a7f37; --down: #cf222e;
+    --live: #cf222e; --flash: #fff8c5; --chip: #eef2f6;
+    --rowup: rgba(26, 127, 55, .12); --rowdown: rgba(207, 34, 46, .10);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --surface: #161b22; --ink: #e6edf3; --muted: #9198a1;
+      --border: #30363d; --accent: #58a6ff; --up: #4ac26b; --down: #ff7b72;
+      --live: #ff7b72; --flash: #3a3000; --chip: #21262d;
+      --rowup: rgba(74, 194, 107, .16); --rowdown: rgba(255, 123, 114, .14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 20px; background: var(--bg); color: var(--ink);
+    font: 14px/1.5 -apple-system, "PingFang TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  .tiles { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .tile {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 16px; min-width: 118px;
+  }
+  .tile .k { font-size: 11px; color: var(--muted); letter-spacing: .04em; }
+  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .pills { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .pill {
+    padding: 6px 14px; font-size: 13px; cursor: pointer; background: var(--surface);
+    color: var(--muted); border: none; font-weight: 600;
+  }
+  .pill.active { background: var(--accent); color: #fff; }
+  .controls input[type=search] {
+    background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 10px; width: 220px; font-size: 13px;
+  }
+  .controls label { color: var(--muted); font-size: 13px; display: flex; gap: 5px; align-items: center; }
+  .controls select {
+    background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; font-size: 13px;
+  }
+  .controls input[type=number] {
+    background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 8px; font-size: 13px; width: 62px;
+  }
+  .hlchip {
+    display: inline-block; border-radius: 5px; padding: 1px 8px; font-size: 12px;
+    font-weight: 700; margin: 0 0 0 6px; white-space: nowrap;
+  }
+  .hlchip.up { color: var(--up); border: 1px solid var(--up); }
+  .hlchip.down { color: var(--down); border: 1px solid var(--down); }
+  .card.hl { border-width: 2px; border-color: var(--accent); }
+  .sbox .cmp {
+    font-size: 12.5px; margin-top: 4px; padding-top: 4px;
+    border-top: 1px dashed var(--border); font-variant-numeric: tabular-nums;
+  }
+  .hsec {
+    font-size: 12px; color: var(--muted); font-weight: 700; margin-top: 10px;
+    padding-bottom: 3px; border-bottom: 1px solid var(--border);
+  }
+  .hsec.both { color: var(--accent); border-bottom-color: var(--accent); }
+  .hitem { padding: 6px 0; border-top: 1px dashed var(--border); font-size: 13.5px;
+           font-variant-numeric: tabular-nums; display: flex; gap: 8px;
+           align-items: baseline; flex-wrap: wrap; }
+  .hitem:first-of-type { border-top: none; }
+  .hitem .hlchip { margin: 0; flex: none; }
+  #err {
+    display: none; background: var(--surface); border: 1px solid var(--down);
+    color: var(--down); border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; font-size: 13px;
+  }
+  /* ------- odds table view ------- */
+  .tablewrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  table { border-collapse: collapse; width: 100%; min-width: 680px; }
+  th {
+    text-align: left; font-size: 12px; color: var(--muted); padding: 8px 12px;
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface);
+  }
+  th.odds, td.odds { text-align: right; }
+  td { padding: 7px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  .teams { font-weight: 600; font-size: 15px; }
+  .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--live); }
+  .badge .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--live); animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .score { font-weight: 700; font-variant-numeric: tabular-nums; }
+  td.odds { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.odds .num { font-weight: 600; font-size: 15px; }
+  .arrow { font-size: 11px; margin-left: 2px; }
+  .arrow.up { color: var(--up); } .arrow.down { color: var(--down); }
+  td.odds svg { display: block; margin-top: 2px; margin-left: auto; }
+  td.odds polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+  .flash { animation: flash 1.8s ease-out; }
+  @keyframes flash { 0% { background: var(--flash); } 100% { background: transparent; } }
+  .empty { padding: 30px; text-align: center; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  /* ------- corner cards view ------- */
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 12px;
+  }
+  .card .top { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+  .card .fixture { font-size: 17px; font-weight: 700; }
+  .card .fixture .vs { color: var(--muted); font-weight: 400; font-size: 13px; margin: 0 6px; }
+  .livec { color: var(--live); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chlrow { margin: 8px 0 10px; font-size: 14px; }
+  .chlrow .line { font-weight: 700; font-size: 16px; }
+  .chlrow b { font-variant-numeric: tabular-nums; }
+  .chip { background: var(--chip); border-radius: 5px; padding: 1px 7px; font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .stats3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
+  .sbox { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+  .sbox .t { font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+  .sbox .avg { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .sbox .avg small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .sbox .hl { font-size: 13px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .sbox .hl .hi, .sbox .side .hi { color: var(--up); font-weight: 700; }
+  .sbox .hl .lo, .sbox .side .lo { color: var(--down); font-weight: 700; }
+  .sbox .side {
+    font-size: 12.5px; margin-top: 4px; padding-top: 4px;
+    border-top: 1px dashed var(--border); font-variant-numeric: tabular-nums;
+  }
+  .toggle {
+    margin-top: 10px; background: none; border: none; color: var(--accent);
+    font-size: 13px; cursor: pointer; padding: 0; font-weight: 600;
+  }
+  .details { margin-top: 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .dlist .t { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .dlist table { min-width: 0; width: 100%; }
+  .dlist td { padding: 3px 6px; font-size: 12px; border-bottom: 1px dashed var(--border); }
+  .dlist td.c { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dlist tr.over td { background: var(--rowup); }
+  .dlist tr.under td { background: var(--rowdown); }
+</style>
+</head>
+<body>
+<h1>賽馬會足球即時賠率</h1>
+<div class="sub">香港時間 · 賠率來自 bet.hkjc.com 公開接口 · 統計三來源：馬會footylogic（8場上限）＋馬會官方賽果庫（深度近績，所有聯賽）＋football-data.co.uk（歐洲主流聯賽對賽，回溯8季）— 對賽自動用交手最多嗰個，出處喺對賽格標題註明</div>
+
+<div class="tiles">
+  <div class="tile"><div class="k">開售賽事</div><div class="v" id="t-total">–</div></div>
+  <div class="tile"><div class="k">即場進行中</div><div class="v" id="t-live">–</div></div>
+  <div class="tile"><div class="k">角球賽事</div><div class="v" id="t-corner">–</div></div>
+  <div class="tile"><div class="k">賠率變動（本次更新）</div><div class="v" id="t-moves">–</div></div>
+  <div class="tile"><div class="k">更新時間</div><div class="v" id="t-upd">–<small id="t-next"></small></div></div>
+</div>
+
+<div id="err"></div>
+
+<div class="controls">
+  <div class="pills">
+    <button class="pill" id="pill-odds" onclick="setView('odds')">主客和賠率</button>
+    <button class="pill" id="pill-corners" onclick="setView('corners')">角球／入球分析</button>
+    <button class="pill" id="pill-hl" onclick="setView('highlights')">亮點清單</button>
+  </div>
+  <div class="pills" id="marketPills">
+    <button class="pill" id="pill-mcorners" onclick="setMarket('corners')">角球</button>
+    <button class="pill" id="pill-mgoals" onclick="setMarket('goals')">入球</button>
+  </div>
+  <span id="depthWrap" style="display:flex;gap:8px;align-items:center">
+    <label>數據
+      <select id="depthSel">
+        <option value="fl">馬會數據（最多8場）</option>
+        <option value="deep">賽果庫（不限8場）</option>
+      </select>
+    </label>
+    <label>場數
+      <input type="number" id="nGames" min="1" max="20" step="1" title="每範圍最多計算嘅最近場次（1–20）">
+    </label>
+  </span>
+  <span id="compWrap">
+    <label>賽事
+      <select id="compFilter">
+        <option value="all">全部賽事</option>
+        <option value="same">只計同一賽事（排除盃賽／友賽）</option>
+      </select>
+    </label>
+  </span>
+  <span id="hlControls" style="display:flex;gap:8px;align-items:center">
+    <label>亮點
+      <select id="hlFilter">
+        <option value="all">全部方向</option>
+        <option value="over">只睇大（全大／偏大）</option>
+        <option value="under">只睇細（全細／偏細）</option>
+      </select>
+    </label>
+    <label>範圍
+      <select id="hlScope">
+        <option value="any">任一範圍</option>
+        <option value="h2h">對賽往績</option>
+        <option value="home">主隊主場</option>
+        <option value="away">客隊客場</option>
+        <option value="both">主客兩邊同時</option>
+      </select>
+    </label>
+    <label>命中%
+      <input type="number" id="rateSel" min="0" max="100" step="5"
+             title="樣本要有幾多％場數過盤／低盤先算亮點（100＝全大／全細；低過50%時只取多數方向）">
+    </label>
+    <label>最少
+      <input type="number" id="minGames" min="1" max="10" step="1" title="樣本最少要有幾多場先計亮點（撇除1/1、2/2細樣本）">
+    </label>
+  </span>
+  <input type="search" id="q" placeholder="搜尋球隊／聯賽／編號…">
+  <label><input type="checkbox" id="liveonly"> 只顯示即場</label>
+  <label><input type="checkbox" id="todayonly"> 只顯示24小時內</label>
+</div>
+
+<div id="main"></div>
+<div class="legend" id="legend"></div>
+
+<script>
+let state = null, lastTs = 0, nextAt = 0;
+let view = "corners", market = "corners", depthSrc = "fl", nGames = 8, hlRate = 1,
+    minGames = 3;
+const expanded = new Set();
+try {
+  view = localStorage.getItem("hkjcView") || "corners";
+  market = localStorage.getItem("hkjcMarket") || "corners";
+  depthSrc = localStorage.getItem("hkjcSrc") || "fl";
+  nGames = Math.min(20, Math.max(1, parseInt(localStorage.getItem("hkjcN"), 10) || 8));
+  // hkjcRate 舊版存小數（0.8）、新版存百分比（80）——兩種都認
+  const rawRate = parseFloat(localStorage.getItem("hkjcRate"));
+  hlRate = isNaN(rawRate) ? 1
+    : rawRate > 1 ? Math.min(100, Math.max(0, rawRate)) / 100
+    : Math.max(0, rawRate);
+  minGames = Math.min(10, Math.max(1, parseInt(localStorage.getItem("hkjcMinN"), 10) || 3));
+} catch (e) {}
+
+// 數據來源：fl＝footylogic（馬會8場上限）；deep＝賽果庫（HKJC官方賽果，
+// 近 historyMonths 個月，不限8場）。nGames＝每範圍最多計算嘅最近場次（1–20）。
+// hlRate＝亮點命中率門檻：1＝全大／全細，0.9／0.8＝≥九成／八成場數過（偏大／偏細）
+const deepOn = () => depthSrc === "deep";
+// 該賽事所用的統計來源（賽果庫未載入時退回馬會8場）。
+// 賽果庫只覆蓋近 N 個月，對賽交手通常少過馬會嘅8次——
+// 所以對賽範圍自動用交手較多嗰個來源（近績等其餘範圍照用賽果庫）
+const csOf = m => {
+  if (!(deepOn() && m.cornerStatsDeep && !m.cornerStatsDeep.error)) return m.cornerStats;
+  const deep = m.cornerStatsDeep, fl = m.cornerStats;
+  if (fl && !fl.error && fl.h2h &&
+      (fl.h2h.games || []).length > ((deep.h2h || {}).games || []).length)
+    return Object.assign({}, deep, {h2h: fl.h2h, h2hComp: fl.comp, h2hFl: true, h2hSrc: null});
+  return deep;
+};
+const deepPending = m => deepOn() && !(m.cornerStatsDeep && !m.cornerStatsDeep.error);
+
+// per-market presentation: which odds lines, which per-game fields, wording
+const MKT = {
+  corners: {lines: m => m.chl, rowLabel: "角球大細", unit: "角", bigLabel: "平均總角球",
+            scope: sc => sc, g: g => g.c, tg: g => g.tc, og: g => g.oc,
+            h2hTg: null, h2hOg: null,
+            teamLines: {home: m => m.chh, away: m => m.cha}},
+  goals:   {lines: m => m.hil, rowLabel: "入球大細", unit: "球", bigLabel: "平均總入球",
+            scope: sc => sc && sc.goals, g: g => g.g, tg: g => g.tg, og: g => g.og,
+            h2hTg: g => g.hg, h2hOg: g => g.ag,
+            teamLines: {home: m => m.hlh, away: m => m.hla}},
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => (s || "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const STATUS_CH = {
+  PREEVENT: "未開賽", FIRSTHALF: "上半場", HALFTIME: "半場休息", SECONDHALF: "下半場",
+  FIRSTHALFCOMPLETED: "半場休息", FULLTIMECOMPLETED: "完場", MATCHENDED: "完場",
+  FIRSTHALFET: "加時上半場", SECONDHALFET: "加時下半場", PENALTYKICK: "互射十二碼",
+};
+const statusCh = s => STATUS_CH[s] || s || "";
+
+function setView(v) {
+  view = v;
+  try { localStorage.setItem("hkjcView", v); } catch (e) {}
+  render();
+}
+function setMarket(v) {
+  market = v;
+  try { localStorage.setItem("hkjcMarket", v); } catch (e) {}
+  render();
+}
+
+const SCOPE_CH = {h2h: "對賽", home: "主隊主場", away: "客隊客場"};
+
+function parseLine(cond) {
+  // "9.5" -> 9.5; quarter lines "10.5/11" -> 10.75
+  const parts = String(cond || "").split("/").map(parseFloat).filter(x => !isNaN(x));
+  if (!parts.length) return null;
+  return parts.reduce((a, b) => a + b, 0) / parts.length;
+}
+
+// Compare the current main line against each scope's game history.
+// A scope is 全大 when every recorded game went over the line,
+// 全細 when every game stayed under.
+const defined = v => v !== null && v !== undefined;
+
+function statsOf(vals) {
+  const vs = vals.filter(defined);
+  if (!vs.length) return null;
+  return {n: vs.length, avg: vs.reduce((a, b) => a + b, 0) / vs.length,
+          max: Math.max(...vs), min: Math.min(...vs)};
+}
+
+// 賽事篩選：只計與今場相同賽事（排除盃賽／友誼賽）
+function compFiltered(games, comp) {
+  if ($("compFilter").value !== "same" || !comp) return games || [];
+  return (games || []).filter(g => g.comp === comp);
+}
+
+// 統一取樣：先篩賽事，再截最近 nGames 場（列表為新至舊）
+function pick(games, comp) {
+  const g = compFiltered(games, comp);
+  return g.length > nGames ? g.slice(0, nGames) : g;
+}
+
+function mainOf(lines) {
+  if (!lines || !lines.length) return null;
+  const main = lines.find(l => l.main) || lines[0];
+  const L = parseLine(main.line);
+  return L === null ? null : {L, h: main.h, l: main.l};
+}
+function mainLineOf(lines) {
+  const m = mainOf(lines);
+  return m ? m.L : null;
+}
+
+function cmpVals(vals, L, total) {
+  if (!vals.length || L === null) return null;
+  const over = vals.filter(v => v > L).length, under = vals.filter(v => v < L).length;
+  // 命中率門檻：hitOver/hitUnder＝達到 hlRate 比例（1＝即係全大／全細），
+  // 而且樣本要有 minGames 場先計亮點（1/1、2/2 呢啲細樣本冇意義）
+  const need = Math.max(1, Math.ceil(hlRate * vals.length - 1e-9));
+  const enough = vals.length >= minGames;
+  // 命中率低過50%時兩邊都可能達標：只取多數嗰邊（打和唔算）
+  return {line: L, over, under, n: vals.length, total,
+          vmax: Math.max(...vals), vmin: Math.min(...vals),
+          allOver: over === vals.length, allUnder: under === vals.length,
+          hitOver: enough && over >= need && over > under,
+          hitUnder: enough && under >= need && under > over};
+}
+
+function edgeOf(m, mktKey) {
+  const mk = MKT[mktKey || market];
+  const L = mainLineOf(mk.lines(m));
+  const cs = csOf(m);
+  if (!cs || cs.error) return null;
+  const out = {line: L, scopes: {}};
+  for (const key of ["h2h", "home", "away"]) {
+    const sc = cs[key];
+    if (!sc) continue;
+    // 對賽範圍可能嚟自另一來源，賽事名格式唔同，篩選要用返佢自己嘅賽事名
+    const games = pick(sc.games, key === "h2h" && cs.h2hComp ? cs.h2hComp : cs.comp);
+    const entry = {};
+    // 全場合計 vs 大細主盤
+    const totCmp = cmpVals(games.map(g => mk.g(g)).filter(defined), L, games.length);
+    if (totCmp) Object.assign(entry, totCmp);
+    // 單邊（本隊）vs 隊際主盤 — home scope uses the home-team line, away the away-team line
+    if (key !== "h2h") {
+      const TL = mainLineOf(mk.teamLines[key](m));
+      const teamCmp = cmpVals(games.map(g => mk.tg(g)).filter(defined), TL, games.length);
+      if (teamCmp) entry.team = teamCmp;
+      // 全部場次（主＋客）：合計 vs 大細主盤、單邊 vs 隊際主盤
+      const ag = sc.all ? pick(sc.all.games, cs.comp) : [];
+      if (ag.length) {
+        const at = cmpVals(ag.map(g => mk.g(g)).filter(defined), L, ag.length);
+        if (at) entry.allTotal = at;
+        const atm = cmpVals(ag.map(g => mk.tg(g)).filter(defined), TL, ag.length);
+        if (atm) entry.allTeam = atm;
+      }
+    } else {
+      // 對賽再拆：同今場配置（主隊主場＝客隊客場）嘅交手，及（入球限定）兩隊各自單邊
+      const same = games.filter(g => g.v === "H");
+      const sv = cmpVals(same.map(g => mk.g(g)).filter(defined), L, same.length);
+      if (sv) entry.sameVenue = sv;
+      if (mk.h2hTg) {
+        const th = cmpVals(games.map(g => mk.h2hTg(g)).filter(defined),
+                           mainLineOf(mk.teamLines.home(m)), games.length);
+        if (th) entry.teamHome = th;
+        const ta = cmpVals(games.map(g => mk.h2hOg(g)).filter(defined),
+                           mainLineOf(mk.teamLines.away(m)), games.length);
+        if (ta) entry.teamAway = ta;
+      }
+    }
+    if (Object.keys(entry).length) out.scopes[key] = entry;
+  }
+  return out;
+}
+
+function chipFor(label, c) {
+  if (!c) return "";
+  const rng = c.vmin === c.vmax ? c.vmin : `${c.vmin}–${c.vmax}`;
+  const info = tail => `（盤${c.line}${tail}・範圍${rng}・${c.n}/${c.total}場）`;
+  if (c.hitOver)
+    return `<span class="hlchip up">▲ ${label}${c.allOver ? "全大" + info("") : "偏大" + info(`・過盤${c.over}/${c.n}`)}</span>`;
+  if (c.hitUnder)
+    return `<span class="hlchip down">▼ ${label}${c.allUnder ? "全細" + info("") : "偏細" + info(`・低盤${c.under}/${c.n}`)}</span>`;
+  return "";
+}
+
+function hlChips(e) {
+  if (!e) return "";
+  return ["h2h", "home", "away"].map(k => {
+    const sc = e.scopes[k];
+    if (!sc) return "";
+    const side = k === "home" ? "主隊" : "客隊";
+    return chipFor(SCOPE_CH[k], sc.n ? sc : null) +
+           chipFor(side + "單邊", sc.team) +
+           chipFor(side + "全場次", sc.allTotal) +
+           chipFor(side + "全場次單邊", sc.allTeam) +
+           chipFor("對賽同主客", sc.sameVenue) +
+           chipFor("對賽主隊單邊", sc.teamHome) +
+           chipFor("對賽客隊單邊", sc.teamAway);
+  }).join("");
+}
+
+/* ---------- 亮點清單 ---------- */
+function collectHighlights(m) {
+  const out = [];
+  for (const mkKey of ["goals", "corners"]) {
+    const mk = MKT[mkKey];
+    const e = edgeOf(m, mkKey);
+    if (!e) continue;
+    for (const k of ["h2h", "home", "away"]) {
+      const sc = e.scopes[k];
+      if (!sc) continue;
+      const lineFor = {
+        total: () => mk.lines(m), sameVenue: () => mk.lines(m),
+        allTotal: () => mk.lines(m),
+        team: () => mk.teamLines[k](m), allTeam: () => mk.teamLines[k](m),
+        teamHome: () => mk.teamLines.home(m), teamAway: () => mk.teamLines.away(m),
+      };
+      for (const level of ["total", "team", "allTotal", "allTeam",
+                           "sameVenue", "teamHome", "teamAway"]) {
+        const c = level === "total" ? (sc.n ? sc : null) : sc[level];
+        if (c && (c.hitOver || c.hitUnder))
+          out.push({mkKey, scope: k, level, c, main: mainOf(lineFor[level]())});
+      }
+    }
+  }
+  return out;
+}
+
+// 亮點所對比嘅盤口family：大細主盤（合計類）或某一隊嘅隊際盤 ——
+// 用嚟判斷對賽同近況係咪「同一條件」
+function hlFamily(it) {
+  if (it.level === "team" || it.level === "allTeam") return "team:" + it.scope;
+  if (it.level === "teamHome") return "team:home";
+  if (it.level === "teamAway") return "team:away";
+  return "total";  // total / sameVenue / allTotal 都係對比大細主盤
+}
+
+function hlSentence(it) {
+  const isC = it.mkKey === "corners";
+  const noun = isC ? "角" : "球";
+  const side = it.scope === "home" ? "主隊" : "客隊";
+  // 標籤本身講明範圍：例如「角球客隊單邊全大」
+  const scopeTag = it.scope === "h2h"
+    ? (it.level === "sameVenue" ? "對賽同主客"
+       : it.level === "teamHome" ? "對賽主隊單邊"
+       : it.level === "teamAway" ? "對賽客隊單邊" : "對賽")
+    : it.level === "team" ? side + "單邊"
+    : it.level === "allTotal" ? side + "全場次"
+    : it.level === "allTeam" ? side + "全場次單邊"
+    : it.scope === "home" ? "主隊主場" : "客隊客場";
+  const up = it.c.hitOver;
+  const dirTag = up ? (it.c.allOver ? "全大" : "偏大") : (it.c.allUnder ? "全細" : "偏細");
+  const isTeamLine = ["team", "allTeam", "teamHome", "teamAway"].includes(it.level);
+  const odds = it.main
+    ? `<span class="meta">（大${it.main.h ? it.main.h.v.toFixed(2) : "–"}／細${it.main.l ? it.main.l.v.toFixed(2) : "–"}）</span>` : "";
+  const hit = it.c.allOver || it.c.allUnder ? ""
+    : ` · ${up ? "過盤" : "低盤"} <b>${up ? it.c.over : it.c.under}/${it.c.n}</b> 場`;
+  const rng = it.c.vmin === it.c.vmax ? `${it.c.vmin}` : `${it.c.vmin}–${it.c.vmax}`;
+  return `<span class="hlchip ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${isC ? "角球" : "入球"}${scopeTag}${dirTag}</span>` +
+    `<span>${isTeamLine ? "隊際盤" : "主盤"} <b>${it.c.line}</b>${odds}${hit}` +
+    ` · 範圍 <b>${rng}</b> ${noun} · 數據 ${it.c.n}/${it.c.total} 場</span>`;
+}
+
+function renderHighlights(ms) {
+  const f = $("hlFilter").value, sk = $("hlScope").value;
+  const cards = [];
+  let loading = 0;
+  for (const m of ms) {
+    if (deepPending(m)) loading++;
+    let hs = collectHighlights(m);
+    // 亮點方向／範圍篩選（喺本頁生效）
+    if (f === "over") hs = hs.filter(it => it.c.hitOver);
+    else if (f === "under") hs = hs.filter(it => it.c.hitUnder);
+    if (sk === "h2h" || sk === "home" || sk === "away") hs = hs.filter(it => it.scope === sk);
+    else if (sk === "both" && !(hs.some(it => it.scope === "home") && hs.some(it => it.scope === "away")))
+      hs = [];
+    if (!hs.length) continue;
+    const n = nameOf(m);
+    const live = isLive(m)
+      ? `<span class="badge"><span class="dot"></span>即場</span>` +
+        ` <span class="meta">${esc(statusCh(m.status))}</span>` +
+        (m.score ? ` <span class="score">比分 ${m.score[0]}–${m.score[1]}</span>` : "") +
+        (m.liveCorners ? ` <span class="livec">⚑ 角球 ${(+m.liveCorners[0]) + (+m.liveCorners[1])}（${m.liveCorners[0]}–${m.liveCorners[1]}）</span>` : "")
+      : `<span class="meta">未開賽</span>`;
+    const h2hItems = hs.filter(h => h.scope === "h2h");
+    const formItems = hs.filter(h => h.scope !== "h2h");
+    // 同一條件＝同市場＋同方向＋同盤口（大細主盤，或同一隊嘅隊際盤）；
+    // 對賽同近況都出現 → 移入「同時符合」一節
+    const keyOf = it => it.mkKey + "|" + (it.c.hitOver ? "O" : "U") + "|" + hlFamily(it);
+    const formKeys = new Set(formItems.map(keyOf));
+    const bothKeys = new Set(h2hItems.map(keyOf).filter(k => formKeys.has(k)));
+    const bothItems = hs.filter(h => bothKeys.has(keyOf(h))).sort((a, b) =>
+      keyOf(a).localeCompare(keyOf(b)) ||
+      ((a.scope !== "h2h") - (b.scope !== "h2h")));
+    const section = (t, items, cls) => items.length
+      ? `<div class="hsec${cls ? " " + cls : ""}">${t}</div>` +
+        items.map(h => `<div class="hitem">${hlSentence(h, n)}</div>`).join("")
+      : "";
+    cards.push(`<div class="card hl">
+      <div class="top">
+        <div class="fixture">${esc(n.home)}<span class="vs">對</span>${esc(n.away)}</div>
+        <div>${live}</div>
+      </div>
+      <div class="meta">${esc(m.fe)} · ${esc(m.tournNameCh || m.tournName || m.tourn)} · 開賽 ${koOf(m)}</div>
+      ${deepPending(m) ? `<div class="meta">⏳ 賽果庫載入中…此賽事暫以馬會8場數據計算</div>` : ""}
+      ${section("★ 對賽往績＋近期賽事（主隊主場／客隊客場）同時符合", bothItems, "both")}
+      ${section("對賽往績", h2hItems.filter(h => !bothKeys.has(keyOf(h))))}
+      ${section("近期賽事（主隊主場／客隊客場）", formItems.filter(h => !bothKeys.has(keyOf(h))))}
+    </div>`);
+  }
+  const head = loading
+    ? `<div class="meta" style="margin-bottom:8px">⏳ 賽果庫載入中：尚有 ${loading} 場賽事暫以馬會8場數據計算，載入後會自動更新</div>` : "";
+  $("main").innerHTML = head + (cards.join("") || `<div class="empty">暫時沒有亮點賽事</div>`);
+  $("legend").innerHTML = `<span class="hlchip up">全大</span>＝樣本每場都高過現時盤口、<span class="hlchip down">全細</span>＝每場都低過；
+    偏大／偏細＝達命中率門檻但非全部（過盤／低盤 X/Y 場）；樣本少過「最少」${minGames} 場唔計亮點 ·
+    標籤已注明範圍：對賽／主隊主場／客隊客場／單邊（隊際盤）／全場次（主＋客） ·
+    盤口後（大…／細…）＝現時賠率 · 範圍＝樣本最少–最多 · 數據X/Y場＝Y場中X場有紀錄 ·
+    ★ 同時符合＝同一條件喺對賽往績及近期賽事都出現，訊號最強 · ${depthNote()}`;
+}
+function toggleCard(id) {
+  if (expanded.has(id)) expanded.delete(id); else expanded.add(id);
+  render();
+}
+
+function spark(hist) {
+  if (!hist || hist.length < 2) return "";
+  const w = 64, h = 16;
+  const vs = hist.map(p => p[1]);
+  const lo = Math.min(...vs), hi = Math.max(...vs), span = (hi - lo) || 1;
+  const t0 = hist[0][0], t1 = hist[hist.length - 1][0], tspan = (t1 - t0) || 1;
+  const pts = [];
+  hist.forEach((p, i) => {
+    const x = ((p[0] - t0) / tspan) * (w - 2) + 1;
+    const y = h - 1 - ((p[1] - lo) / span) * (h - 2);
+    if (i > 0) pts.push(x.toFixed(1) + "," + pts[pts.length - 1].split(",")[1]);
+    pts.push(x.toFixed(1) + "," + y.toFixed(1));
+  });
+  pts.push((w - 1) + "," + pts[pts.length - 1].split(",")[1]);
+  return `<svg width="${w}" height="${h}"><title>${lo.toFixed(2)} – ${hi.toFixed(2)}</title><polyline points="${pts.join(" ")}"/></svg>`;
+}
+
+const arrowOf = d => d > 0 ? '<span class="arrow up">▲</span>'
+                   : d < 0 ? '<span class="arrow down">▼</span>' : "";
+const isLive = m => m.status && m.status !== "PREEVENT";
+const nameOf = m => ({home: m.homeCh || m.home, away: m.awayCh || m.away});
+const koOf = m => m.ko ? m.ko.slice(5, 10) + " " + m.ko.slice(11, 16) : "–";
+
+function liveBits(m, withMarket) {
+  if (!isLive(m)) return `<span class="meta">未開賽</span>`;
+  let s = `<span class="badge"><span class="dot"></span>即場</span> <span class="meta">${esc(statusCh(m.status))}</span>`;
+  if (m.score) s += ` <span class="score">${m.score[0]}–${m.score[1]}</span>`;
+  if (withMarket) {
+    if (market === "corners" && m.liveCorners)
+      s += ` <span class="livec">⚑ 角球 ${(+m.liveCorners[0]) + (+m.liveCorners[1])}（主${m.liveCorners[0]} 客${m.liveCorners[1]}）</span>`;
+    else if (market === "goals" && m.score)
+      s += ` <span class="livec">⚑ 入球 ${(+m.score[0]) + (+m.score[1])}（主${m.score[0]} 客${m.score[1]}）</span>`;
+  }
+  return s;
+}
+
+/* ---------- 主客和 odds table ---------- */
+function oddsCell(o, freshSince) {
+  if (!o) return '<td class="odds meta">–</td>';
+  const fresh = o.changed >= freshSince && o.prev !== null;
+  const tip = o.prev !== null ? ` title="上次 ${o.prev.toFixed(2)}"` : "";
+  return `<td class="odds${fresh ? " flash" : ""}"${tip}>` +
+         `<span class="num">${o.v.toFixed(2)}</span>${arrowOf(o.dir)}${spark(o.hist)}</td>`;
+}
+
+function renderOdds(ms, freshSince) {
+  const rows = ms.map(m => {
+    const n = nameOf(m);
+    return `<tr>
+      <td><div class="teams">${esc(n.home)} <span class="meta">對</span> ${esc(n.away)}</div>
+        <div class="meta">${esc(m.fe)} · ${esc(m.tournNameCh || m.tournName || m.tourn)}</div></td>
+      <td class="meta">${koOf(m)}</td>
+      <td>${liveBits(m, false)}</td>
+      ${oddsCell(m.odds.H, freshSince)}${oddsCell(m.odds.D, freshSince)}${oddsCell(m.odds.A, freshSince)}
+    </tr>`;
+  }).join("");
+  $("main").innerHTML = `<div class="tablewrap"><table>
+    <thead><tr><th>賽事</th><th>開賽</th><th>狀態</th>
+    <th class="odds">主勝</th><th class="odds">和局</th><th class="odds">客勝</th></tr></thead>
+    <tbody>${rows || ""}</tbody></table></div>` +
+    (rows ? "" : `<div class="empty">沒有符合條件的賽事</div>`);
+  $("legend").innerHTML = `<span class="arrow up">▲</span> 賠率上升 · <span class="arrow down">▼</span> 賠率下降 ·
+    黃色閃動＝本次更新有變動 · 走勢線＝開啟看板後的賠率變化`;
+}
+
+/* ---------- 角球 cards ---------- */
+function sbox(title, rawScope, cmp, isH2h, comp) {
+  const mk = MKT[market];
+  const noData = `<div class="sbox"><div class="t">${title}</div><div class="meta">未有${market === "corners" ? "角球" : "入球"}數據</div></div>`;
+  if (!rawScope || !rawScope.games) return noData;
+  const games = pick(rawScope.games, comp);
+  const s = statsOf(games.map(g => mk.g(g)));
+  if (!s) return noData;
+  const line = (label, x, n2) => x
+    ? `<div class="side"><span class="meta">${label}</span> 平均 <b>${x.avg.toFixed(1)}</b>
+       · 最高 <span class="hi">${x.max}</span> · 最低 <span class="lo">${x.min}</span>
+       ${n2 !== undefined ? `<span class="meta">（${x.n}/${n2} 場）</span>` : ""}</div>`
+    : "";
+  const cmpRow = (label, c) => c
+    ? `<div class="cmp"><span class="meta">${label} ${c.line}：</span>
+       大 <span class="hi">${c.over}</span>／細 <span class="lo">${c.under}</span>
+       · 最高 <span class="hi">${c.vmax}</span>／最低 <span class="lo">${c.vmin}</span>
+       <span class="meta">· 數據 ${c.n}/${c.total} 場</span>
+       ${c.hitOver ? `<span class="hlchip up">${c.allOver ? "全大" : `${c.over}/${c.n}大`}</span>`
+         : c.hitUnder ? `<span class="hlchip down">${c.allUnder ? "全細" : `${c.under}/${c.n}細`}</span>` : ""}</div>`
+    : "";
+  const tf = isH2h ? mk.h2hTg : mk.tg, of = isH2h ? mk.h2hOg : mk.og;
+  const sameGames = isH2h ? games.filter(g => g.v === "H") : null;
+  const sv = isH2h
+    ? line("主隊主場／客隊客場對賽", statsOf(sameGames.map(g => mk.g(g))), sameGames.length) : "";
+  const allGames = rawScope.all ? pick(rawScope.all.games, comp) : null;
+  const allRows = allGames && allGames.length
+    ? line("全部場次（主＋客）", statsOf(allGames.map(g => mk.g(g))), allGames.length) +
+      line("全部場次單邊（本隊）", statsOf(allGames.map(g => mk.tg(g))), allGames.length)
+    : "";
+  const teamLbl = isH2h ? "單邊（主隊）" : "單邊（本隊）";
+  const oppLbl = isH2h ? "單邊（客隊）" : "單邊（對手）";
+  return `<div class="sbox"><div class="t">${title}</div>
+    <div class="avg">${s.avg.toFixed(1)} <small>${mk.bigLabel}（${s.n} 場）</small></div>
+    <div class="hl">最高 <span class="hi">${s.max}</span> · 最低 <span class="lo">${s.min}</span></div>
+    ${sv}${line(teamLbl, tf ? statsOf(games.map(tf)) : null)}
+    ${line(oppLbl, of ? statsOf(games.map(of)) : null)}${allRows}
+    ${cmpRow("對比大細主盤", cmp && cmp.n ? cmp : null)}
+    ${cmpRow("主主／客客對賽對比主盤", cmp && cmp.sameVenue)}
+    ${cmpRow("單邊對比隊際主盤", cmp && cmp.team)}
+    ${cmpRow("全部場次對比主盤", cmp && cmp.allTotal)}
+    ${cmpRow("全部單邊對比隊際盤", cmp && cmp.allTeam)}
+    ${cmpRow("主隊單邊對比隊際盤", cmp && cmp.teamHome)}
+    ${cmpRow("客隊單邊對比隊際盤", cmp && cmp.teamAway)}</div>`;
+}
+
+function dlist(title, scope, comp, L) {
+  if (!scope || !scope.games) return "";
+  const games = pick(scope.games, comp);
+  if (!games.length) return "";
+  const mk = MKT[market];
+  const rows = games.map(g => {
+    const v = mk.g(g), tv = mk.tg(g), ov = mk.og(g);
+    const single = tv !== null && tv !== undefined
+      ? `<div class="meta">本隊 ${tv}${ov !== null && ov !== undefined ? "／對手 " + ov : ""}</div>` : "";
+    const venue = g.v ? `<span class="meta">［${g.v === "H" ? "主" : "客"}］</span> ` : "";
+    // 唔同賽事（盃賽／友賽）標明，一眼睇到異常樣本
+    const cup = g.comp && comp && g.comp !== comp
+      ? ` <span class="chip">${esc(g.comp)}</span>` : "";
+    // 對賽同近況用同一準則：該場合計 vs 現時主盤（大＝綠、細＝紅）
+    const cls = defined(v) && L !== null ? (v > L ? "over" : v < L ? "under" : "") : "";
+    return `<tr${cls ? ` class="${cls}"` : ""}><td class="meta">${esc(g.d)}</td><td>${venue}${esc(g.opp)}${g.score ? ` <span class="meta">${esc(g.score)}</span>` : ""}${cup}</td>
+     <td class="c">${v === null || v === undefined ? "–" : v + " " + mk.unit}${single}</td></tr>`;
+  }).join("");
+  const vs = L !== null ? `　<span class="meta">對比主盤 ${L}</span>` : "";
+  return `<div class="dlist"><div class="t">${title}${vs}</div><table>${rows}</table></div>`;
+}
+
+function marketRow(m, freshSince) {
+  const mk = MKT[market];
+  const lines = mk.lines(m);
+  if (!lines || !lines.length) {
+    const note = market === "corners" && !(m.cornerPools.selling || []).includes("CHL")
+      ? "未開售" : "賠率暫未提供";
+    return `<div class="chlrow meta">${mk.rowLabel}${note}</div>`;
+  }
+  const main = lines.find(l => l.main) || lines[0];
+  const side = o => o ? `<b>${o.v.toFixed(2)}</b>${arrowOf(o.dir)}` : "–";
+  const fresh = [main.h, main.l].some(o => o && o.prev !== null && o.changed >= freshSince);
+  const others = lines.filter(l => l !== main)
+    .map(l => `<span class="chip">${esc(l.line)}：大 ${l.h ? l.h.v.toFixed(2) : "–"} 細 ${l.l ? l.l.v.toFixed(2) : "–"}</span>`).join("");
+  return `<div class="chlrow${fresh ? " flash" : ""}">${mk.rowLabel} 主盤 <span class="line">${esc(main.line)}</span>
+    　大 ${side(main.h)}　細 ${side(main.l)}${others}</div>`;
+}
+
+function renderCorners(ms, freshSince) {
+  const noun = market === "corners" ? "角球" : "入球";
+  const cards = ms.map(m => {
+    const n = nameOf(m);
+    const cs = csOf(m);
+    const open = expanded.has(m.id);
+    const e = edgeOf(m);
+    const chips = hlChips(e);
+    const pending = deepPending(m) && cs
+      ? `<div class="meta" style="margin-bottom:6px">賽果庫載入中…暫顯示馬會8場數據</div>` : "";
+    let statsHtml, details = "";
+    if (!cs) statsHtml = `<div class="meta">統計載入中…</div>`;
+    else if (cs.error) statsHtml = `<div class="meta">此賽事暫無統計數據</div>`;
+    else {
+      const sc = e ? e.scopes : {};
+      const L = e ? e.line : null;
+      const h2hComp = cs.h2hComp || cs.comp;
+      const h2hTag = cs.h2hFl ? "・馬會" : cs.h2hSrc === "football-data" ? "・football-data" : "";
+      statsHtml = `${pending}<div class="stats3">
+        ${sbox("對賽往績（近" + (pick(cs.h2h.games || [], h2hComp).length || 8) + "次交手" + h2hTag + "）", cs.h2h, sc.h2h, true, h2hComp)}
+        ${sbox("主隊主場 · " + esc(n.home), cs.home, sc.home, false, cs.comp)}
+        ${sbox("客隊客場 · " + esc(n.away), cs.away, sc.away, false, cs.comp)}
+      </div>
+      <button class="toggle" onclick="toggleCard('${m.id}')">${open ? "▲ 收起逐場詳情" : "▼ 展開逐場詳情"}</button>`;
+      if (open) details = `<div class="details">
+        ${dlist("對賽往績（總" + noun + h2hTag + "）", cs.h2h, h2hComp, L)}
+        ${dlist("主隊主場近績 · " + esc(n.home), cs.home, cs.comp, L)}
+        ${dlist("客隊客場近績 · " + esc(n.away), cs.away, cs.comp, L)}
+        ${dlist("主隊全部場次 · " + esc(n.home), cs.home && cs.home.all, cs.comp, L)}
+        ${dlist("客隊全部場次 · " + esc(n.away), cs.away && cs.away.all, cs.comp, L)}
+      </div>`;
+    }
+    return `<div class="card${chips ? " hl" : ""}">
+      <div class="top">
+        <div class="fixture">${esc(n.home)}<span class="vs">對</span>${esc(n.away)}</div>
+        <div>${liveBits(m, true)}</div>
+      </div>
+      <div class="meta">${esc(m.fe)} · ${esc(m.tournNameCh || m.tournName || m.tourn)} · 開賽 ${koOf(m)}</div>
+      ${marketRow(m, freshSince)}${chips ? `<div style="margin:-2px 0 8px">${chips}</div>` : ""}
+      ${statsHtml}${details}
+    </div>`;
+  }).join("");
+  $("main").innerHTML = cards || `<div class="empty">沒有符合條件的賽事</div>`;
+  $("legend").innerHTML = `${depthNote()} · 平均／最高／最低＝該範圍內每場總${noun} · 單邊＝本隊自己的${noun}及對手的${noun} ·
+    「只計同一賽事」＝只計與今場相同賽事嘅場次（盃賽／友賽剔除；詳情列表入面唔同賽事會標名） ·
+    主隊只計主場賽事、客隊只計客場賽事 ·
+    亮點：<span class="hlchip up">全大</span>＝該範圍有數據嘅每場都超過現時主盤、<span class="hlchip down">全細</span>＝每場都低於主盤（偏大／偏細＝達命中率門檻；X/Y場＝Y場中X場有紀錄） ·
+    單邊亮點以隊際大細主盤比較（主隊／客隊各自盤口） ·
+    詳情列表逐場對比現時主盤（對賽及近況同一準則）：綠底＝該場高過主盤、紅底＝低過主盤 ·
+    <span class="arrow up">▲</span>／<span class="arrow down">▼</span>＝賠率變動 · ⚑＝即場角球`;
+}
+
+// 數據來源說明（跟數據／場數／命中率選擇）
+function depthNote() {
+  const cap = `每範圍取最近 ${nGames} 場`;
+  const rate = hlRate < 1
+    ? `・亮點命中率 ≥${Math.round(hlRate * 100)}%（偏大／偏細＝達標但非全部場次；只取多數方向）` : "";
+  if (!deepOn()) return `數據來源：馬會footylogic（最多 8 場，${cap}）${rate}`;
+  const months = (state && state.historyMonths) || "–";
+  return `數據來源：賽果庫（馬會官方賽果，近 ${months} 個月，${cap}；對賽範圍自動用交手較多嘅來源）${rate}`;
+}
+
+/* ---------- shared ---------- */
+function render() {
+  if (!state) return;
+  $("pill-odds").className = "pill" + (view === "odds" ? " active" : "");
+  $("pill-corners").className = "pill" + (view === "corners" ? " active" : "");
+  $("pill-hl").className = "pill" + (view === "highlights" ? " active" : "");
+  const hlCount = state.matches.filter(m => collectHighlights(m).length).length;
+  $("pill-hl").textContent = "亮點清單" + (hlCount ? "（" + hlCount + "）" : "");
+  $("marketPills").style.display = view === "corners" ? "flex" : "none";
+  $("hlControls").style.display = view === "highlights" ? "flex" : "none";
+  $("compWrap").style.display = view === "odds" ? "none" : "";
+  $("depthWrap").style.display = view === "odds" ? "none" : "flex";
+  $("depthSel").value = depthSrc;
+  $("nGames").value = nGames;
+  $("rateSel").value = Math.round(hlRate * 100);
+  $("minGames").value = minGames;
+  $("pill-mcorners").className = "pill" + (market === "corners" ? " active" : "");
+  $("pill-mgoals").className = "pill" + (market === "goals" ? " active" : "");
+
+  const q = $("q").value.trim().toLowerCase();
+  const liveOnly = $("liveonly").checked, todayOnly = $("todayonly").checked;
+  const freshSince = state.ts - state.interval - 2;
+  // 開賽時間為香港時間字串，截止時間亦以香港時間比較
+  const dayAhead = new Date(Date.now() + 8 * 3600e3 + 864e5).toISOString();
+
+  let ms = state.matches.slice().sort((a, b) =>
+    (isLive(b) - isLive(a)) || String(a.ko).localeCompare(String(b.ko)));
+  if (view === "corners" && market === "corners")
+    ms = ms.filter(m => (m.cornerPools.defined || []).length);
+  if (liveOnly) ms = ms.filter(isLive);
+  if (todayOnly) ms = ms.filter(m => m.ko && m.ko.slice(0, 19) <= dayAhead.slice(0, 19));
+  if (q) ms = ms.filter(m =>
+    [m.home, m.away, m.homeCh, m.awayCh, m.tourn, m.tournName, m.tournNameCh, m.fe]
+      .some(f => f && String(f).toLowerCase().includes(q)));
+
+  let moves = 0;
+  state.matches.forEach(m => ["H","D","A"].forEach(k => {
+    const o = m.odds[k];
+    if (o && o.prev !== null && o.changed >= freshSince) moves++;
+  }));
+
+  $("t-total").textContent = state.matches.length;
+  $("t-live").textContent = state.matches.filter(isLive).length;
+  $("t-corner").textContent = state.matches.filter(m => (m.cornerPools.defined || []).length).length;
+  $("t-moves").textContent = moves;
+  $("t-upd").firstChild.textContent = new Date(state.ts * 1000).toLocaleTimeString("zh-HK", {hour12: false});
+
+  if (view === "odds") renderOdds(ms, freshSince);
+  else if (view === "highlights") renderHighlights(ms);
+  else renderCorners(ms, freshSince);
+}
+
+let pageVer = null;
+async function poll() {
+  try {
+    const r = await fetch("/api/state");
+    state = await r.json();
+    // 頁面代碼有更新（dashboard.html 改咗）→ 自動 reload 攞新版
+    if (state.pageVer) {
+      if (pageVer === null) pageVer = state.pageVer;
+      else if (pageVer !== state.pageVer) { location.reload(); return; }
+    }
+    $("err").style.display = state.error ? "block" : "none";
+    if (state.error) $("err").textContent = "數據來源錯誤（顯示最後快照）：" + state.error;
+    if (state.ts && state.ts !== lastTs) { lastTs = state.ts; render(); }
+    nextAt = Date.now() + (state.interval || 15) * 1000;
+  } catch (e) {
+    $("err").style.display = "block";
+    $("err").textContent = "無法連接看板伺服器 — 請確認 python3 -m hkjc dashboard 仍在執行";
+    nextAt = Date.now() + 5000;
+  }
+  setTimeout(poll, state && state.ts ? (state.interval || 15) * 1000 / 3 : 2000);
+}
+
+setInterval(() => {
+  if (nextAt) $("t-next").textContent = " 尚餘 " + Math.max(0, Math.round((nextAt - Date.now()) / 1000)) + " 秒";
+}, 1000);
+["q", "liveonly", "todayonly"].forEach(id => $(id).addEventListener("input", render));
+["hlFilter", "hlScope", "compFilter"].forEach(id => $(id).addEventListener("change", render));
+$("depthSel").addEventListener("change", () => {
+  depthSrc = $("depthSel").value;
+  try { localStorage.setItem("hkjcSrc", depthSrc); } catch (e) {}
+  render();
+});
+$("nGames").addEventListener("change", () => {
+  nGames = Math.min(20, Math.max(1, parseInt($("nGames").value, 10) || 8));
+  try { localStorage.setItem("hkjcN", String(nGames)); } catch (e) {}
+  render();
+});
+$("rateSel").addEventListener("change", () => {
+  const p = parseFloat($("rateSel").value);
+  hlRate = isNaN(p) ? 1 : Math.min(100, Math.max(0, p)) / 100;
+  try { localStorage.setItem("hkjcRate", String(Math.round(hlRate * 100))); } catch (e) {}
+  render();
+});
+$("minGames").addEventListener("change", () => {
+  minGames = Math.min(10, Math.max(1, parseInt($("minGames").value, 10) || 3));
+  try { localStorage.setItem("hkjcMinN", String(minGames)); } catch (e) {}
+  render();
+});
+poll();
+</script>
+</body>
+</html>
